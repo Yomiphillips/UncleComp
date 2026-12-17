@@ -46,12 +46,30 @@ export function stripTag(comment: string): string {
   return without.replace(/^\s+/, "").replace(/\s+$/, ""); // no String.trim in ES3
 }
 
+/**
+ * Where a symbol was copied from when it was added to the library. Provenance
+ * only — the copy in the library is the master, and the project named here is
+ * never written to by UncleComp. Also what stops the same comp being added twice.
+ */
+export interface SymbolOrigin {
+  project: string;
+  compName: string;
+  itemId: number;
+}
+
 /** One published symbol, as recorded in the library manifest. */
 export interface SymbolMeta {
   symbolId: string;
   name: string;
-  /** Path hint back to the authoring master project (see §6.6 "Edit Symbol"). */
+  /**
+   * Path hint to the authoring master project (see §6.6 "Edit Symbol"). For
+   * symbols added since masters moved into the library this is
+   * `symbols/<id>/master.aep`; older symbols point at the project they were
+   * first published from, until their next publish moves them in.
+   */
   sourceProject: string;
+  /** Absent for symbols published before masters lived in the library. */
+  origin?: SymbolOrigin;
   currentVersion: number;
   contentHash: string;
   packageFile: string;
@@ -112,6 +130,20 @@ export interface UncleCompSettings {
 export interface SelectedCompInfo {
   itemId: number;
   name: string;
+  /** The comp's UncleComp identity, if it carries one — decides add vs republish. */
+  tag: SymbolTag | null;
+}
+
+/** What collecting a project's footage into the library did (see collect.ts). */
+export interface CollectReport {
+  /** Files (or image sequences) copied into the library and relinked. */
+  copied: number;
+  /** Footage already inside the library folder — left as it was. */
+  alreadyCollected: number;
+  /** Footage AE can't find — it can't be copied, so it stays offline. */
+  missing: string[];
+  /** Footage that couldn't be copied or relinked, with the reason. */
+  failed: string[];
 }
 
 /** A linked symbol discovered in the currently open project. */

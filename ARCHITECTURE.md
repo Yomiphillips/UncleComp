@@ -109,7 +109,9 @@ Five components, deliberately decoupled so the DOM logic is isolated from UI and
                               │  (shared folder → later a server) │
                               │  library.json (manifest)          │
                               │  symbols/<uuid>/                  │
+                              │    master.aep   (authoring copy)  │
                               │    package.aep  (single-comp)     │
+                              │    footage/     (collected files) │
                               │    poster.png                     │
                               │    preview.mp4 (later)            │
                               │    meta.json                      │
@@ -148,7 +150,8 @@ Reliable sync needs an ID that **survives being imported into a new project**. A
     "8f3c…": {
       "symbolId": "8f3c…",
       "name": "Lower Third — Brand",
-      "sourceProject": "Master/brand-master.aep",
+      "sourceProject": "symbols/8f3c…/master.aep",   // the library-held master (§6.1)
+      "origin": { "project": "Jobs/spot-042.aep", "compName": "Lower Third", "itemId": 118 },
       "currentVersion": 7,          // integer bumped on publish
       "contentHash": "sha256:…",    // hash of package.aep for change detection
       "package": "symbols/8f3c…/package.aep",
@@ -199,26 +202,50 @@ imports it into the project's XMP and deletes the file.
 
 ### 6.1 Make Symbol / Publish  (Publisher role)
 
-1. User selects one or more comps → **"Make Symbol"**. Each selected comp becomes its own symbol.
-   Targets are captured as item ids up front — packaging (step 3) bounces the session, which clears
-   the selection — then published sequentially and independently, so one failure doesn't stop the rest.
-2. Engine assigns/reads `symbolId`, writes `UNCLECOMP:{id}:{version}` to the comp's `comment`,
-   **and saves the master project**. That save is not optional: packaging (step 3) reopens the
-   master from disk, so an unsaved tag would be lost, the next publish would mint a fresh UUID
-   at v1, and no symbol could ever reach v2 — i.e. updates would never exist.
-   Republishing overwrites `symbols/<uuid>/` in place and replaces the manifest entry; there is
-   one artifact set per symbol, and the version integer only marks who is behind.
-3. Package a **single-comp `.aep`**: duplicate the project in memory / a temp copy, `reduceProject()`
-   down to the chosen comp + its dependencies, save as `symbols/<uuid>/package.aep`.
-   *(reduceProject is destructive on the live project, so it runs against a saved copy — never the
-   user's open project.)*
+**The library holds every symbol's master.** A comp added from a working project is *copied out*
+into the library, and that copy — not the project it came from — is the single source of truth.
+The working project is never tagged, reduced or relinked.
+
+1. User selects one or more comps → **"+" (Add to library)**. Each selected comp becomes its own
+   symbol. Targets are captured as item ids up front — the copy-out (step 2) bounces the session,
+   which clears the selection — then added sequentially and independently, so one failure doesn't
+   stop the rest.
+2. **Copy out.** If the working project has unsaved changes the engine saves it first (it is
+   reopened from disk at the end, so they would otherwise be lost — nothing UncleComp-specific is
+   written to it). It then Save-As'es the session to `symbols/<uuid>/master.aep`, and from there on
+   works only on that copy: `reduceProject()` down to the comp + its dependencies, **collect footage**
+   (copy every file-backed footage item into `symbols/<uuid>/footage/` and relink it, keeping its
+   name and interpretation), stamp `UNCLECOMP:{id}:1` into the comp's `comment`, save. The panel
+   then reopens the user's project — on failure too, and a failed add leaves nothing in the library.
+3. **Package**: `package.aep` is a byte copy of the freshly saved master — it is already reduced, so
+   no second session bounce is needed.
 4. Render previews **entirely inside After Effects** — no external encoder. A `poster.png` via
    `CompItem.saveFrameToPng()`, and a short looping `preview.mp4` via the **Render Queue's H.264
    output module**. Previews are the lowest practical resolution: a quarter-size wrapper comp with a
    hard **480px width cap** (so 4K/8K symbols stay small), **15fps**, a **3-second cap**, draft render
    settings, and the lowest-bitrate H.264 template found at runtime. The symbol comp itself is never
    modified — the temporary wrapper carries the downscale and is removed afterwards.
-5. Core Service writes/updates `library.json` (bump `currentVersion`, new `contentHash`).
+5. Core Service writes/updates `library.json` (bump `currentVersion`, new `contentHash`). `origin`
+   records which project and comp the symbol was copied from — provenance, and what refuses adding
+   the same comp twice (which would otherwise create a second, diverging symbol).
+
+**Publish update** runs in the library master, which "Edit Symbol" (§6.6) opens: footage imported
+since the last publish is collected, the comp's tag is bumped **and the master is saved** — packaging
+reopens the master from disk, so an unsaved tag would be lost and no symbol could ever reach v2. The
+package is then made by Save-As → `reduceProject()` → save → reopen the master, so scratch comps kept
+in the master never ship. Republishing overwrites `symbols/<uuid>/` in place and replaces the
+manifest entry; there is one artifact set per symbol, and the version integer only marks who is behind.
+
+Selecting a *linked copy* of a library symbol and pressing "+" is refused — the master is where it
+changes. Symbols published before masters moved into the library (their master is a working project)
+move in on their next publish: the same copy-out, at v(n+1). The old project keeps its comp at v(n),
+so from then on it is simply a linked copy one version behind.
+
+**Collected footage is never overwritten.** A consumer still on v1 points at the files v1 collected;
+replacing one in place would change their timeline without them pressing Update (§7). A clashing name
+gets a numbered sibling, and image sequences get their own folder. Footage that is offline, or
+linked via Dynamic Link, can't be collected and is reported. Master, package and `footage/` sit side
+by side so AE's relative-path fallback finds the footage when the share is mounted elsewhere.
 
 ### 6.2 Browse & preview  (Subscriber role)
 
@@ -276,11 +303,15 @@ walking layer sources instead.
 
 ### 6.6 Edit a symbol
 
-- **"Edit Symbol"** on any linked instance resolves the symbol → its **master project** (path stored
-  as a hint in the manifest) and **opens that master `.aep`**, focusing the source comp. Authoring
-  happens only there; on the next publish, §6.4 propagates the change. Consumer-side instances are
-  never edited in place (they're read-only, §7). If the stored master path is stale (moved/renamed),
-  the panel prompts the user to locate the master and updates the hint.
+- **"Edit Symbol"** on any linked instance resolves the symbol → its **master project**,
+  `symbols/<uuid>/master.aep` in the library (derived from this machine's library root, since the
+  share can be mounted at different paths), and **opens that master `.aep`**, focusing the source
+  comp. Authoring happens only there; on the next publish, §6.4 propagates the change. Consumer-side
+  instances are never edited in place (they're read-only, §7). For a pre-library symbol the manifest's
+  `sourceProject` hint is used instead; if it is stale (moved/renamed), the panel prompts the user to
+  locate the master and updates the hint.
+- **Deleting a symbol** removes its master, package and previews, but keeps `footage/`: projects that
+  imported it still point at those files, and their copies must keep working.
 
 ---
 
@@ -296,7 +327,8 @@ walking layer sources instead.
   level edits (position/scale/effects on the *layer* using the symbol) are fully preserved and are the
   intended customization surface.
 - **All DOM mutations wrapped in `app.beginUndoGroup`/`endUndoGroup`** so any sync is a single undo.
-- **Non-destructive to the user's open project during publish** — packaging always runs on a copy.
+- **The working project is never the master.** Adding a comp copies it into the library; reduce,
+  footage collection and tagging all run on that copy, and the working project is left as it was.
 - **Identity travels in the artifact** (comment tag), not in the destination project, so imports are
   self-describing.
 
@@ -311,12 +343,15 @@ walking layer sources instead.
 | Expressions break when a source is replaced | `replaceSource(…, true)` fix-expressions flag; flag unresolved ones |
 | Symbol comment stripped or hand-edited | Manual "relink" repair flow; registry as secondary index |
 | **Duplicating a symbol comp** — AE copies `comment`, so the copy claims the original's `symbolId` (confirmed behaviour) | A contested symbol is never resolved by guessing: the next scan raises a conflict banner and the user picks which comp *is* the symbol, and the rest are detached in one undo group — so exactly one comp always keeps the identity (it can never be reduced to zero). Publish and sync **refuse** while a symbol is contested rather than picking by scan order — which could package a scratch copy or half-update a project |
-| Publishing saves the user's master project | Unavoidable — identity must be durable before the packaging bounce (§6.1). Surfaced in the button's tooltip; publish is an explicit, user-initiated action |
+| Adding a comp saves the user's working project | Only when it has unsaved changes, which the copy-out's reopen-from-disk would otherwise lose (§6.1). Nothing UncleComp-specific is written into it. Surfaced in the button's tooltip |
+| Publish update saves the library master | Unavoidable — identity must be durable before the packaging bounce (§6.1) |
+| Footage outside the library (someone's desktop) | Collected into `symbols/<uuid>/footage/` on add and on every publish; offline footage is reported, not silently dropped |
+| Deleting a symbol takes consumers' footage offline | Delete keeps `footage/`; only master, package and previews go |
 | A consumer republishing a symbol they don't own | "Publish update" only appears when the open project *is* the symbol's `sourceProject` master (§6.6) |
 | Missing fonts / third-party effects on consumer machine | Detect + warn on import; list unmet dependencies |
 | Comp name collisions on import | Namespace imports under a `UncleComp/` bin; disambiguate by `symbolId` |
 | Two people publish the same symbol at once | Version integers + `contentHash`; last-write detection, later a lock (v2) |
-| Master project moved/renamed | Library store is the source of truth, not the master path; store path only as a hint |
+| Master project moved/renamed | Masters live in the library at a path derived from the library root; only pre-library symbols rely on the stored hint, with a relocate prompt when it is stale |
 | Large master → slow packaging | `reduceProject` to just the symbol + deps keeps packages small |
 | H.264 output module missing/renamed across AE versions or locales | Discover templates at runtime and pick the lowest bitrate; report clearly if none exists |
 | Preview render disturbing the user's Render Queue | Queued items are un-queued around our render and restored afterwards |

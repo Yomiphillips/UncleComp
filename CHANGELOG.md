@@ -1,91 +1,32 @@
-`# Bolt CEP Changelog
+# Changelog
 
-## Version 2.2.3 (2026-06-28)
+All notable changes to UncleComp are listed here.
 
-- Fix Assets for CJS Files
-- Fix Svelte HTML Path Issue with svelte.config.js
+## [Unreleased]
 
-## Version 2.2.0 (2025-11-20)
+### Changed
+- **Adding a comp to the library no longer touches your project.** The comp and
+  everything it uses are copied into the library, and that copy becomes the
+  symbol's master. The project you added it from stays as it was.
+- **Footage is collected into the library.** A symbol's footage is copied into
+  its library folder, so everyone on the team can reach it. Footage you import
+  into a master later is collected the next time you publish.
+- **Edit opens the symbol's master in the library.**
+- **Deleting a symbol keeps its footage**, so projects that already use it don't
+  go offline.
+- Shorter tooltips.
 
-- Added zxpOutput & zipOutput to config
+### Added
+- Footage that's missing, and so can't be collected, is listed after adding or
+  publishing.
+- UncleComp now stops you adding the same comp twice, or adding a linked copy of
+  a library symbol. Use Edit to change the symbol instead.
 
-## Version 2.1.1 (2025-06-16)
+### Upgrading
+- Symbols published with earlier builds move into the library the next time you
+  publish them. The project they came from then shows that symbol as one version
+  behind.
 
-- Add Changelog
-- Update Meta Bolt so yarn dep checks package versions and changelog
-
-## Version 2.1.0 (2025-06-06)
-
-- Support for Svelte 5 added
-- Support for React 19 added
-- Support for Vue 3.5 added
-- Upgraded to TypeScript 5
-- Upgraded to Vite 6
-
-## Version 2.0.0 (2025-05-30)
-
-- Migration to Meta Bolt (unified framework for all Bolt projects)
-- Monorepo consolidation (template (bolt-cep), plugin (vite-cep-plugin), and create script (create-bolt-cep))
-- Native support for yarn, npm, pnpm
-- Pick desired Adobe apps on create script
-- Select to keep or remove sample code on create script
-- Improved error catching for evalTS()
-- Updated style reset
-- Context Menu and Flyout Menu Templates
-- Zero byte files removed (required for Adobe Exchange)
-- Dozens of other quality-of-life improvements
-
-## Version 1.3.3 (2025-05-30)
-
-- Cleanup
-
-## Version 1.3.2 (2025-05-30)
-
-- Zero Byte File Removal on Build
-
-## Version 1.3.1 (2025-05-30)
-
-- CEP Dynamic Folder Fix
-- Docs updated for CEF flags for Adobe Spectrum on MacOS
-- Global dependency updates
-- Env var ACTION changed to BOLT_ACTION to avoid conflicts wit XCode
-- evalTS() catch more types of errors
-- removeEventListener() param type fix
-- Premiere types update
-- SCSS Syntax Update
-- Documented PlayerDebugMode requried for Setup
-- Overwrite .p12 file each time to avoid errors when changing ID
-
-## Version 1.3.0 (2025-05-13)
-
-- JSXBIN package updated for Apple Silicon compatibility
-- GitHub Actions YML fix for any extension name
-- types-for-adobe & types-for-adobe-extras update
-
-## Version 1.2.9 (2025-04-30)
-
-- ZXPSignCmd update for MacOS to fix timestamp signing issues
-- Readme updates for timestamp signing issues
-- PPRO time helpers added
-
-## Version 1.2.8 (2025-04-28)
-
-- ZXPSignCmd update for Windows to fix timestamp signing issues
-
-## Version 1.2.7 (2025-04-21)
-
-- Text Arrow Key Patch
-- PPRO Metadata helpers Added
-- TSA Fix
-- ZXPSignCmd permission fix for Mac
-
-## Version 1.2.6 (2024-09-06)
-
-- Account for missing BridgeTalk bug in AE
-- Enable Spectrum function
-
----
-
----
-
-_See Git history for previous changes changes..._
+### Known limitations
+- If your project has unsaved changes, it's saved before the copy is made.
+- Proxies and fonts aren't collected.

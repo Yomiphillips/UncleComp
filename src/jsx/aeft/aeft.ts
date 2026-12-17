@@ -18,7 +18,16 @@ export {
 
 export { readRegistryXmp, writeRegistryXmp } from "./unclecomp/registry";
 
-export { makeSymbol, packageSymbol, listSelectedComps } from "./unclecomp/publish";
+export {
+  adoptComp,
+  bumpSymbol,
+  packageSymbol,
+  listSelectedComps,
+  saveProject,
+  reopenProject,
+} from "./unclecomp/publish";
+
+export { collectFootage } from "./unclecomp/collect";
 
 export { importSymbol } from "./unclecomp/importer";
 

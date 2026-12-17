@@ -66,17 +66,45 @@ export const removeSymbol = (root: string, symbolId: string): LibraryManifest =>
   return manifest;
 };
 
-/** Delete a symbol's on-disk folder (package + previews). No-op if already gone. */
-export const removeSymbolDir = (root: string, symbolId: string): void => {
-  const dir = symbolDir(root, symbolId);
-  if (!fs.existsSync(dir)) return;
-  // fs.rmSync (Node 14.14+) is present in CEP's runtime; fall back for safety.
+/** rm -rf. fs.rmSync (Node 14.14+) is present in CEP's runtime; fall back for safety. */
+const removeTree = (target: string): void => {
   const anyFs = fs as any;
   if (anyFs.rmSync) {
-    anyFs.rmSync(dir, { recursive: true, force: true });
+    anyFs.rmSync(target, { recursive: true, force: true });
+  } else if (fs.statSync(target).isDirectory()) {
+    fs.rmdirSync(target, { recursive: true });
   } else {
-    fs.rmdirSync(dir, { recursive: true });
+    fs.unlinkSync(target);
   }
+};
+
+/**
+ * Delete a symbol's whole on-disk folder, footage included. Only for a symbol
+ * nobody can have imported yet (an add that failed). No-op if already gone.
+ */
+export const removeSymbolDir = (root: string, symbolId: string): void => {
+  const dir = symbolDir(root, symbolId);
+  if (fs.existsSync(dir)) removeTree(dir);
+};
+
+/**
+ * Delete a symbol's master, package and previews, keeping its collected
+ * `footage/` — projects that imported the symbol still point at those files.
+ * Returns whether footage was kept; the folder itself goes when nothing is left.
+ */
+export const removeSymbolAssets = (root: string, symbolId: string): boolean => {
+  const dir = symbolDir(root, symbolId);
+  if (!fs.existsSync(dir)) return false;
+  let kept = false;
+  fs.readdirSync(dir).forEach((entry: string) => {
+    if (entry === "footage") {
+      kept = true;
+      return;
+    }
+    removeTree(path.join(dir, entry));
+  });
+  if (!kept) removeTree(dir);
+  return kept;
 };
 
 export const listSymbols = (root: string): SymbolMeta[] => {

@@ -12,7 +12,7 @@ const config: CEP_Config = {
   extensionManifestVersion: 6.0,
   requiredRuntimeVersion: 9.0,
   hosts: [
-    { name: "AEFT", version: "[0.0,99.9]" }, 
+    { name: "AEFT", version: "24.0" }, 
   ],
 
   type: "Panel",

@@ -7,7 +7,14 @@
  *   <libraryRoot>/
  *     library.json
  *     symbols/<symbolId>/
- *       package.aep  poster.png  preview.mp4
+ *       master.aep   the symbol's one authoring copy — Edit opens this
+ *       package.aep  what consumers import: the master reduced to the comp
+ *       footage/     the symbol's footage, copied in from where it was found
+ *       poster.png  preview.mp4
+ *
+ * master, package and footage sit side by side on purpose: AE falls back to
+ * resolving footage relative to the .aep, so both projects still find their
+ * footage when the share is mounted at a different path on another machine.
  */
 
 import { fs, path } from "../cep/node";
@@ -24,6 +31,12 @@ export const symbolDir = (root: string, symbolId: string): string =>
 
 export const packagePath = (root: string, symbolId: string): string =>
   path.join(symbolDir(root, symbolId), "package.aep");
+
+export const masterPath = (root: string, symbolId: string): string =>
+  path.join(symbolDir(root, symbolId), "master.aep");
+
+export const footageDir = (root: string, symbolId: string): string =>
+  path.join(symbolDir(root, symbolId), "footage");
 
 export const posterPath = (root: string, symbolId: string): string =>
   path.join(symbolDir(root, symbolId), "poster.png");

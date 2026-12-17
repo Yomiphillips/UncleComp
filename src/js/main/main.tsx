@@ -10,16 +10,17 @@ import {
   findDuplicateClaims,
   importSymbolToProject,
   isCEP,
-  isMasterProject,
   keepSymbolCopy,
   listProjectSymbols,
   loadLibrary,
+  locateMaster,
   publishSelectedComps,
   publishSymbolUpdate,
   readSettings,
   relocateMaster,
   resyncRegistry,
   revokeAssetUrl,
+  samePath,
   setLibraryRoot,
   toSystemPath,
   watchLibrary,
@@ -32,8 +33,7 @@ import type {
 } from "../../shared/unclecomp-types";
 import "./main.scss";
 
-const DUPLICATE_HINT =
-  "Two comps claim this symbol — resolve the duplicate above before publishing or updating.";
+const DUPLICATE_HINT = "Duplicate comp — resolve it above first";
 
 /** Shortest gap between hover-triggered re-scans; each one round-trips into AE. */
 const HOVER_RESCAN_COOLDOWN_MS = 1500;
@@ -66,6 +66,7 @@ const SymbolCard = ({
   pending,
   inProject,
   canPublish,
+  masterInLibrary,
   canEdit,
   conflicted,
   busy,
@@ -81,6 +82,8 @@ const SymbolCard = ({
   inProject: boolean;
   /** The open project is this symbol's master — the only place it may be authored. */
   canPublish: boolean;
+  /** The master lives in the library; false for a pre-library master in a working project. */
+  masterInLibrary: boolean;
   /** A master project is recorded, so "Edit" has somewhere to open (§6.6). */
   canEdit: boolean;
   /** Two comps claim this symbol — the engine refuses to publish or sync it. */
@@ -164,7 +167,7 @@ const SymbolCard = ({
                   setConfirmingDelete(false);
                   onDelete(symbol);
                 }}
-                title="Remove this symbol from the shared library"
+                title="Delete for the whole team"
               >
                 Delete
               </button>
@@ -188,7 +191,7 @@ const SymbolCard = ({
                 <button
                   disabled={busy}
                   onClick={() => onEdit(symbol)}
-                  title="Edit — open the master project"
+                  title="Edit master"
                   aria-label="Edit"
                 >
                   ✎
@@ -198,7 +201,7 @@ const SymbolCard = ({
                 <button
                   disabled={busy}
                   onClick={() => onImport(symbol)}
-                  title="Import into project"
+                  title="Import"
                   aria-label="Import"
                 >
                   +
@@ -224,7 +227,9 @@ const SymbolCard = ({
                   title={
                     conflicted
                       ? DUPLICATE_HINT
-                      : `Publish v${symbol.currentVersion + 1} — packages this comp and saves the project`
+                      : masterInLibrary
+                      ? `Publish v${symbol.currentVersion + 1}`
+                      : `Move to library as v${symbol.currentVersion + 1}`
                   }
                   aria-label="Publish"
                 >
@@ -271,6 +276,14 @@ export const App = () => {
     duplicates.forEach((d) => (map[d.symbolId] = true));
     return map;
   }, [duplicates]);
+
+  // Where each symbol is authored. Memoised: locating a library master touches
+  // the share, and this would otherwise run for every card on every render.
+  const masters = useMemo(() => {
+    const map: { [id: string]: { path: string; inLibrary: boolean } } = {};
+    symbols.forEach((s) => (map[s.symbolId] = locateMaster(settings.libraryRoot, s)));
+    return map;
+  }, [symbols, settings.libraryRoot]);
 
   const pendingById = useMemo(() => {
     const map: { [id: string]: PendingUpdate } = {};
@@ -409,9 +422,9 @@ export const App = () => {
           <button
             className="primary new"
             disabled={busy}
-            title="Make symbols from the selected comps"
-            aria-label="Make symbols"
-            onClick={() => run("Publishing", () => publishSelectedComps(settings.libraryRoot))}
+            title="Add selected comps to library"
+            aria-label="Add to library"
+            onClick={() => run("Adding to library", () => publishSelectedComps(settings.libraryRoot))}
           >
             +
           </button>
@@ -432,7 +445,7 @@ export const App = () => {
             <button
               key={claimant.itemId}
               disabled={busy}
-              title={`Keep "${claimant.compName}" as the symbol and detach the other copies`}
+              title={`Keep "${claimant.compName}", detach the rest`}
               onClick={() =>
                 run("Resolving", () =>
                   keepSymbolCopy(dup.symbolId, claimant.itemId, claimant.compName)
@@ -466,9 +479,11 @@ export const App = () => {
             pending={pendingById[symbol.symbolId]}
             inProject={!!inProject[symbol.symbolId]}
             canPublish={
-              !!inProject[symbol.symbolId] && isMasterProject(symbol, projectPath)
+              !!inProject[symbol.symbolId] &&
+              samePath(masters[symbol.symbolId].path, projectPath)
             }
-            canEdit={!!symbol.sourceProject}
+            masterInLibrary={masters[symbol.symbolId].inLibrary}
+            canEdit={!!masters[symbol.symbolId].path}
             conflicted={!!conflictedIds[symbol.symbolId]}
             busy={busy}
             onImport={(s) =>
