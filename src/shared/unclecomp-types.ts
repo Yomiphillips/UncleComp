@@ -42,8 +42,36 @@ export function parseTag(comment: string): SymbolTag | null {
  */
 export function stripTag(comment: string): string {
   if (!comment) return "";
-  var without = comment.replace(/UNCLECOMP:[0-9a-fA-F\-]+:[0-9]+/, "");
+  var without = stripNestedMark(comment.replace(/UNCLECOMP:[0-9a-fA-F\-]+:[0-9]+/, ""));
   return without.replace(/^\s+/, "").replace(/\s+$/, ""); // no String.trim in ES3
+}
+
+/**
+ * Marks a symbol comp that arrived *inside another symbol's package* — e.g. the
+ * copy of "Logo" that symbol "Lower Third" uses. Written at import time as
+ * `UNCLECOMP-IN:<ownerId>` after the comp's own tag. Such a copy is part of its
+ * owner's read-only internals: it changes when the owner is republished, so it
+ * must never count as an instance of its own symbol (no duplicate conflict with
+ * a standalone import, no update badge, never a sync target).
+ * `parseTag` ignores it — "UNCLECOMP-IN" is not followed by ":<id>:<version>".
+ */
+export var NESTED_PREFIX = "UNCLECOMP-IN";
+
+export function formatNestedMark(ownerId: string): string {
+  return NESTED_PREFIX + ":" + ownerId;
+}
+
+/** The owner symbolId of a nested copy, or "" when the comment carries no mark. */
+export function parseNestedMark(comment: string): string {
+  if (!comment) return "";
+  var m = comment.match(/UNCLECOMP-IN:([0-9a-fA-F\-]+)/);
+  return m ? m[1] : "";
+}
+
+export function stripNestedMark(comment: string): string {
+  if (!comment) return "";
+  var without = comment.replace(/\s*UNCLECOMP-IN:[0-9a-fA-F\-]+/, "");
+  return without.replace(/^\s+/, "").replace(/\s+$/, "");
 }
 
 /**
@@ -138,7 +166,10 @@ export interface SelectedCompInfo {
 export interface CollectReport {
   /** Files (or image sequences) copied into the library and relinked. */
   copied: number;
-  /** Footage already inside the library folder — left as it was. */
+  /**
+   * Footage already anywhere in the library — left where it is. That includes
+   * a nested symbol's own `footage/`, which delete keeps, so it stays reachable.
+   */
   alreadyCollected: number;
   /** Footage AE can't find — it can't be copied, so it stays offline. */
   missing: string[];

@@ -6,7 +6,14 @@
  * rather than trusting anything about the destination project.
  */
 
-import { EngineResult, formatTag, parseTag } from "../../../shared/unclecomp-types";
+import {
+  EngineResult,
+  formatNestedMark,
+  formatTag,
+  parseNestedMark,
+  parseTag,
+  stripNestedMark,
+} from "../../../shared/unclecomp-types";
 
 var UNCLECOMP_BIN = "UncleComp";
 
@@ -16,14 +23,23 @@ export interface ImportedPackage {
   items: Item[];
 }
 
-/** Namespaced bin so imported symbols never collide with the user's own items. */
+/**
+ * Namespaced bin so imported symbols never collide with the user's own items.
+ *
+ * Only a bin at the top of the project counts. Every package carries its
+ * master's own UncleComp bin (holding the symbols it uses), so after importing
+ * a symbol that uses another one there is a second "UncleComp" folder *inside*
+ * that symbol's import. Taking it would file later imports inside another
+ * symbol — where they look like its internals and are swept away when it updates.
+ */
 const ensureUncleCompBin = (): FolderItem => {
   var proj = app.project;
-  for (var i = 1; i <= proj.numItems; i++) {
-    var it = proj.item(i);
+  var root = proj.rootFolder;
+  for (var i = 1; i <= root.numItems; i++) {
+    var it = root.item(i);
     if (it instanceof FolderItem && it.name === UNCLECOMP_BIN) return it;
   }
-  return proj.items.addFolder(UNCLECOMP_BIN);
+  return proj.items.addFolder(UNCLECOMP_BIN); // created at the root
 };
 
 /**
@@ -66,8 +82,8 @@ export const importSymbolPackage = (
 
   var proj = app.project;
   var items: Item[] = [];
+  var tagged: CompItem[] = [];
   var comp: CompItem | null = null;
-  var fallback: CompItem | null = null;
 
   for (var i = 1; i <= proj.numItems; i++) {
     var it = proj.item(i);
@@ -76,16 +92,38 @@ export const importSymbolPackage = (
     if (!(it instanceof CompItem)) continue;
     var tag = parseTag(it.comment);
     if (!tag) continue;
-    if (!expectSymbolId || tag.symbolId === expectSymbolId) {
-      if (!comp) comp = it;
-    } else if (!fallback) {
-      fallback = it;
+    tagged.push(it);
+    // A package nested in another symbol's master can still carry a mark from
+    // there — the comp being imported is never nested in its own package.
+    if (!comp && (!expectSymbolId || tag.symbolId === expectSymbolId) && !parseNestedMark(it.comment)) {
+      comp = it;
     }
   }
 
-  var chosen = comp || fallback;
-  if (!chosen) return null;
-  return { comp: chosen, items: items };
+  // A package whose comp is tagged differently from what the manifest expects is
+  // only usable when it holds a single symbol. With nested symbols in it,
+  // picking "any tagged comp" would import a nested copy as if it were the symbol.
+  if (!comp && tagged.length === 1) comp = tagged[0];
+  if (!comp) return null;
+
+  markNestedCopies(comp, tagged);
+  return { comp: comp, items: items };
+};
+
+/**
+ * Mark every other symbol comp the package brought in as part of `comp`'s
+ * internals (see enclosingSymbol in identity.ts). Copies already marked — a
+ * symbol inside a symbol inside this one — keep their nearer owner.
+ */
+const markNestedCopies = (comp: CompItem, tagged: CompItem[]): void => {
+  var main = parseTag(comp.comment);
+  if (!main) return;
+  if (parseNestedMark(comp.comment)) comp.comment = stripNestedMark(comp.comment);
+  for (var i = 0; i < tagged.length; i++) {
+    var copy = tagged[i];
+    if (copy.id === comp.id || parseNestedMark(copy.comment)) continue;
+    copy.comment = copy.comment + " " + formatNestedMark(main.symbolId);
+  }
 };
 
 /**

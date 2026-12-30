@@ -79,7 +79,8 @@ export const adoptComp = (
   symbolId: string,
   version: number,
   masterPath: string,
-  footageDirPath: string
+  footageDirPath: string,
+  libraryRoot: string
 ): EngineResult => {
   var workingPath = "";
   try {
@@ -115,7 +116,7 @@ export const adoptComp = (
     app.project.save(new File(masterPath)); // the session is now the master copy
 
     app.project.reduceProject([comp]);
-    var collected = collectInto(footageDirPath);
+    var collected = collectInto(footageDirPath, libraryRoot);
     writeSymbolTag(comp, symbolId, version);
     app.project.save();
 

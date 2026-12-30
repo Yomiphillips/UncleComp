@@ -214,8 +214,9 @@ The working project is never tagged, reduced or relinked.
    reopened from disk at the end, so they would otherwise be lost — nothing UncleComp-specific is
    written to it). It then Save-As'es the session to `symbols/<uuid>/master.aep`, and from there on
    works only on that copy: `reduceProject()` down to the comp + its dependencies, **collect footage**
-   (copy every file-backed footage item into `symbols/<uuid>/footage/` and relink it, keeping its
-   name and interpretation), stamp `UNCLECOMP:{id}:1` into the comp's `comment`, save. The panel
+   (copy every footage file that is outside the library into `symbols/<uuid>/footage/` and relink
+   it, keeping its name and interpretation; footage already in the library — e.g. a nested symbol's
+   own `footage/` — stays where it is), stamp `UNCLECOMP:{id}:1` into the comp's `comment`, save. The panel
    then reopens the user's project — on failure too, and a failed add leaves nothing in the library.
 3. **Package**: `package.aep` is a byte copy of the freshly saved master — it is already reduced, so
    no second session bounce is needed.
@@ -262,6 +263,11 @@ by side so AE's relative-path fallback finds the footage when the share is mount
    lands in the bin.
 4. Read the `symbolId` from the imported comp's comment; register in the project registry + confirm
    the comment tag. The comp is now a *linked instance* the user can drop into their timelines like any comp.
+5. **Nested symbols.** A package carries copies of every symbol its comp uses. Each of those copies
+   is marked `UNCLECOMP-IN:{ownerId}` on import: it is part of its owner's read-only internals, so it
+   is never an instance of its own symbol — no duplicate conflict with a standalone import of that
+   symbol, no update badge, never a sync target. It changes when the owner is republished. Copies
+   from imports that predate the mark are recognised by sitting inside another symbol's tagged folder.
 
 ### 6.4 Update / Sync (the payoff)
 
@@ -339,7 +345,7 @@ walking layer sources instead.
 | Risk | Mitigation |
 |---|---|
 | "Sync everywhere" implies closed files update themselves | Reframe as sync-on-open + batch updater; set expectation in UI copy |
-| Nested symbols / symbol-within-symbol | Track `dependencies` in manifest; resolve update order topologically |
+| Nested symbols / symbol-within-symbol | A nested copy belongs to its owner (§6.3 step 5) and is ignored by duplicate checks, badges and sync; it updates when the owner's author pulls the newer inner symbol into the owner's master and republishes. Retiring an update never removes anything a kept item still uses. Automatic propagation (`dependencies` + topological order) is still Phase 2 |
 | Expressions break when a source is replaced | `replaceSource(…, true)` fix-expressions flag; flag unresolved ones |
 | Symbol comment stripped or hand-edited | Manual "relink" repair flow; registry as secondary index |
 | **Duplicating a symbol comp** — AE copies `comment`, so the copy claims the original's `symbolId` (confirmed behaviour) | A contested symbol is never resolved by guessing: the next scan raises a conflict banner and the user picks which comp *is* the symbol, and the rest are detached in one undo group — so exactly one comp always keeps the identity (it can never be reduced to zero). Publish and sync **refuse** while a symbol is contested rather than picking by scan order — which could package a scratch copy or half-update a project |

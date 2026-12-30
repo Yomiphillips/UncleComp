@@ -174,7 +174,15 @@ const addToLibrary = async (
   let previewNote = "";
   let failure = "";
   try {
-    const res = await evalTS("adoptComp", comp.itemId, symbolId, version, master, footageDir(root, symbolId));
+    const res = await evalTS(
+      "adoptComp",
+      comp.itemId,
+      symbolId,
+      version,
+      master,
+      footageDir(root, symbolId),
+      root
+    );
     if (!res.ok) {
       failure = res.error || "Could not copy the comp into the library.";
     } else {
@@ -242,7 +250,7 @@ const addToLibrary = async (
  * render must already be on disk.
  */
 const republishInPlace = async (root: string, symbolId: string): Promise<FlowResult> => {
-  const collected = await evalTS("collectFootage", footageDir(root, symbolId));
+  const collected = await evalTS("collectFootage", footageDir(root, symbolId), root);
   if (!collected.ok) return { ok: false, message: collected.error || "Collecting footage failed." };
 
   const made = await evalTS("bumpSymbol", symbolId);

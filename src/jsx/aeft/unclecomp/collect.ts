@@ -4,8 +4,13 @@
  * A symbol's footage has to live in the library, not in whichever project
  * folder it happened to be imported from: teammates can't reach someone else's
  * desktop, and a master that leans on files outside the library isn't a single
- * source of truth. So every file-backed footage item in the open project is
- * copied into the symbol's `footage/` folder and relinked to the copy.
+ * source of truth. So every file-backed footage item in the open project whose
+ * file is outside the library is copied into the symbol's `footage/` folder and
+ * relinked to the copy.
+ *
+ * Footage already in the library stays put. That is mostly a symbol used inside
+ * this one: its footage is in its own `footage/` (which delete keeps), and
+ * copying it here would duplicate it again on every publish after it updates.
  *
  * This always runs on a project that lives in the library (the master, or the
  * copy that is about to become it), never on the user's working project, whose
@@ -26,6 +31,7 @@ var LINKED_PROJECT_EXT = /\.(prproj|aep|aepx)$/i;
 
 /** Slash- and case-insensitive containment check (Windows shares, macOS volumes). */
 const isInside = (childPath: string, folderPath: string): boolean => {
+  if (!folderPath) return false; // "/" would contain every macOS path
   var c = childPath.replace(/\\/g, "/").toLowerCase();
   var f = folderPath.replace(/\\/g, "/").toLowerCase();
   if (f.charAt(f.length - 1) !== "/") f += "/";
@@ -133,10 +139,11 @@ const restoreInterpretation = (item: FootageItem, saved: { [key: string]: any })
 };
 
 /**
- * Copy every file-backed footage item in the open project into `footageDirPath`
- * and relink it there. No undo group of its own — callers decide (see below).
+ * Copy every file-backed footage item outside `libraryRoot` into
+ * `footageDirPath` and relink it there. No undo group of its own — callers
+ * decide (see below).
  */
-export const collectInto = (footageDirPath: string): CollectReport => {
+export const collectInto = (footageDirPath: string, libraryRoot: string): CollectReport => {
   var report: CollectReport = { copied: 0, alreadyCollected: 0, missing: [], failed: [] };
   var dest = new Folder(footageDirPath);
   if (!dest.exists && !dest.create()) {
@@ -162,7 +169,7 @@ export const collectInto = (footageDirPath: string): CollectReport => {
 
     var src = it.file;
     if (!src) continue;
-    if (isInside(src.fsName, dest.fsName)) {
+    if (isInside(src.fsName, libraryRoot) || isInside(src.fsName, dest.fsName)) {
       report.alreadyCollected++;
       continue;
     }
@@ -217,10 +224,10 @@ export const collectInto = (footageDirPath: string): CollectReport => {
  * that already lives in the library, to pick up footage the author imported
  * since the last publish. One undo group, like every other DOM mutation.
  */
-export const collectFootage = (footageDirPath: string): EngineResult => {
+export const collectFootage = (footageDirPath: string, libraryRoot: string): EngineResult => {
   app.beginUndoGroup("UncleComp: collect footage");
   try {
-    return { ok: true, data: collectInto(footageDirPath) };
+    return { ok: true, data: collectInto(footageDirPath, libraryRoot) };
   } catch (e) {
     return { ok: false, error: (e as any).toString() };
   } finally {

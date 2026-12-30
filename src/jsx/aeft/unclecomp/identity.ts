@@ -9,6 +9,7 @@
 import {
   EngineResult,
   formatTag,
+  parseNestedMark,
   parseTag,
   stripTag,
   SymbolTag,
@@ -46,18 +47,75 @@ export const writeSymbolTag = (
   item.comment = formatTag(symbolId, version);
 };
 
+/** Every symbolId some comp in the open project carries, nested copies included. */
+export const symbolIdsPresent = (): { [symbolId: string]: boolean } => {
+  var present: { [symbolId: string]: boolean } = {};
+  var proj = app.project;
+  for (var i = 1; i <= proj.numItems; i++) {
+    var it = proj.item(i);
+    if (!(it instanceof CompItem)) continue;
+    var tag = parseTag(it.comment);
+    if (tag) present[tag.symbolId] = true;
+  }
+  return present;
+};
+
+/**
+ * The symbol whose internals `item` is part of, or "" when it stands on its own
+ * in this project.
+ *
+ * A package carries copies of every symbol its comp uses, so importing "Lower
+ * Third" also brings in its own copy of "Logo". That copy belongs to Lower
+ * Third: it is replaced when Lower Third updates, and treating it as an
+ * instance of Logo is what made a standalone Logo import look like a duplicate,
+ * raised Logo badges nobody asked for, and let a Logo update rewrite — or
+ * delete footage out from under — Lower Third's internals.
+ *
+ * Two signals, so imports made before the mark existed are still recognised:
+ * - the `UNCLECOMP-IN:<owner>` mark written at import (survives the user
+ *   reorganising the Project panel) — honoured only while the owner is still in
+ *   the project, so a copy pulled out and kept on its own isn't hidden forever;
+ * - an enclosing folder tagged with a different symbol, i.e. it still sits
+ *   inside another symbol's import folder.
+ *
+ * In a symbol's *master*, the symbols it uses were imported on their own, so
+ * they are not nested there and stay updatable — which is how an author pulls a
+ * newer Logo into Lower Third before republishing it.
+ */
+export const enclosingSymbol = (
+  item: Item,
+  ownId: string,
+  present: { [symbolId: string]: boolean }
+): string => {
+  var owner = parseNestedMark(item.comment);
+  if (owner && owner !== ownId && present[owner]) return owner;
+
+  var rootId = app.project.rootFolder.id;
+  var folder = item.parentFolder;
+  while (folder && folder.id !== rootId) {
+    var tag = parseTag(folder.comment);
+    if (tag && tag.symbolId !== ownId) return tag.symbolId;
+    folder = folder.parentFolder;
+  }
+  return "";
+};
+
 /**
  * Every comp claiming a given symbolId. Normally one — more than one means the
- * user duplicated the comp, because AE copies `comment` along with it.
+ * user duplicated the comp, because AE copies `comment` along with it. Copies
+ * nested inside another symbol don't claim anything (see enclosingSymbol).
  */
 export const findSymbolComps = (symbolId: string): CompItem[] => {
   var found: CompItem[] = [];
+  var present = symbolIdsPresent();
   var proj = app.project;
   for (var i = 1; i <= proj.numItems; i++) {
     var it = proj.item(i);
     if (it instanceof CompItem) {
       var tag = parseTag(it.comment);
-      if (tag && tag.symbolId === symbolId) found.push(it);
+      if (!tag || tag.symbolId !== symbolId) continue;
+      if (enclosingSymbol(it, symbolId, present)) continue;
+      found.push(it);
     }
   }
   return found;
@@ -142,16 +200,18 @@ export const keepSymbolComp = (
 
 /**
  * Every linked symbol in the open project. This is the authoritative answer —
- * the sidecar registry is only a cache, so a lost sidecar is always recoverable.
+ * the registry is only a cache, so lost registry data is always recoverable.
+ * Copies nested inside another symbol are part of that symbol, not instances.
  */
 export const listSymbolInstances = (): SymbolInstanceInfo[] => {
   var out: SymbolInstanceInfo[] = [];
+  var present = symbolIdsPresent();
   var proj = app.project;
   for (var i = 1; i <= proj.numItems; i++) {
     var it = proj.item(i);
     if (it instanceof CompItem) {
       var tag = parseTag(it.comment);
-      if (tag) {
+      if (tag && !enclosingSymbol(it, tag.symbolId, present)) {
         out.push({
           symbolId: tag.symbolId,
           version: tag.version,

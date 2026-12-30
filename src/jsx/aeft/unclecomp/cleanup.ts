@@ -14,6 +14,7 @@
  */
 
 import { parseTag } from "../../../shared/unclecomp-types";
+import { enclosingSymbol, symbolIdsPresent } from "./identity";
 
 export interface CleanupReport {
   removed: number;
@@ -21,14 +22,21 @@ export interface CleanupReport {
   kept: string[];
 }
 
-/** The folder a tagged import lives in, so an update can retire exactly it. */
+/**
+ * The folder a tagged import lives in, so an update can retire exactly it.
+ *
+ * Skips a folder sitting inside another symbol's import: a symbol that uses
+ * this one carries its own tagged copy of the folder, and retiring *that* would
+ * strip footage out of the other symbol's internals.
+ */
 export const findSymbolFolder = (symbolId: string): FolderItem | null => {
+  var present = symbolIdsPresent();
   var proj = app.project;
   for (var i = 1; i <= proj.numItems; i++) {
     var it = proj.item(i);
     if (it instanceof FolderItem) {
       var tag = parseTag(it.comment);
-      if (tag && tag.symbolId === symbolId) return it;
+      if (tag && tag.symbolId === symbolId && !enclosingSymbol(it, symbolId, present)) return it;
     }
   }
   return null;
@@ -132,6 +140,23 @@ export const removeRetiredItems = (items: Item[]): CleanupReport => {
   var retiring: { [id: number]: boolean } = {};
   for (var i = 0; i < items.length; i++) retiring[items[i].id] = true;
 
+  // Settle what survives *before* removing anything. An item used from outside
+  // the set stays — and then so must everything it uses, or a comp that is kept
+  // would have its footage or precomps deleted out from under it (Item.remove
+  // takes the layers using an item with it). Repeat until nothing changes.
+  var changed = true;
+  while (changed) {
+    changed = false;
+    for (var p = 0; p < items.length; p++) {
+      var candidate = items[p];
+      if (!retiring[candidate.id] || candidate instanceof FolderItem) continue;
+      if (usedOutside(candidate, retiring)) {
+        retiring[candidate.id] = false;
+        changed = true;
+      }
+    }
+  }
+
   var removed = 0;
   var kept: string[] = [];
   var containers: FolderItem[] = [];
@@ -145,7 +170,7 @@ export const removeRetiredItems = (items: Item[]): CleanupReport => {
         kept.push(item.name); // something inside survived — the folder must too
         continue;
       }
-    } else if (usedOutside(item, retiring)) {
+    } else if (!retiring[item.id] || usedOutside(item, retiring)) {
       kept.push(item.name);
       continue;
     }

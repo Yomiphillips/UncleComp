@@ -22,6 +22,16 @@ All notable changes to UncleComp are listed here.
 - UncleComp now stops you adding the same comp twice, or adding a linked copy of
   a library symbol. Use Edit to change the symbol instead.
 
+### Fixed
+- **Symbols inside other symbols.** A symbol's copy inside another symbol no
+  longer counts as a separate instance. That stops:
+  - false duplicate warnings when you also import that symbol on its own;
+  - update badges for symbols you never imported;
+  - updates that changed, or removed footage from, the other symbol's contents.
+- New imports no longer get filed inside another symbol's folder.
+- Footage that's already in the library is no longer copied again when you
+  publish.
+
 ### Upgrading
 - Symbols published with earlier builds move into the library the next time you
   publish them. The project they came from then shows that symbol as one version
@@ -30,3 +40,5 @@ All notable changes to UncleComp are listed here.
 ### Known limitations
 - If your project has unsaved changes, it's saved before the copy is made.
 - Proxies and fonts aren't collected.
+- A symbol used inside another one doesn't update by itself. Open the outer
+  symbol's master, update the inner one there, then publish.
