@@ -14,6 +14,7 @@ import {
   collectDependencies,
   collectFolder,
   findSymbolFolder,
+  foldersOf,
   removeRetiredItems,
   unionItems,
 } from "./cleanup";
@@ -138,11 +139,15 @@ export const syncSymbol = (
     // UncleComp bin while organising their project. Relying on the tagged folder's
     // contents alone left the old comp orphaned as a duplicate in exactly that
     // case: it is no longer inside the folder, so collectFolder never saw it and
-    // removeRetiredItems never removed it. When the folder is still present we
-    // union its contents in too, so the folder and any assets not reachable
-    // through a layer (e.g. an auto-created "Solids" bin) are swept as well.
+    // removeRetiredItems never removed it.
+    //
+    // From the tagged folder only its folders are added, so they are swept once
+    // empty. Everything the old version brought in is already in the dependency
+    // set (a package is reduced, so it holds nothing unreachable); anything else
+    // in the folder was put there by the user — AE files new comps in whichever
+    // folder is selected — and sweeping the folder's contents deleted it.
     var retiring = collectDependencies(oldComp);
-    if (oldFolder) retiring = unionItems(retiring, collectFolder(oldFolder));
+    if (oldFolder) retiring = unionItems(retiring, foldersOf(collectFolder(oldFolder)));
     var cleanup = removeRetiredItems(retiring);
 
     return {

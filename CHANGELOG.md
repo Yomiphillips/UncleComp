@@ -28,6 +28,13 @@ All notable changes to UncleComp are listed here.
   - false duplicate warnings when you also import that symbol on its own;
   - update badges for symbols you never imported;
   - updates that changed, or removed footage from, the other symbol's contents.
+- **Publishing from a master on macOS.** Opening a symbol's master with Edit
+  now shows the Publish button. Before, the panel could fail to recognise the
+  master when the library was on a shared or cloud drive, and treated it as a
+  linked copy.
+- **New symbols made inside an imported symbol's folder** can now be published
+  from their master. Before, UncleComp mistook them for part of that symbol.
+- Updating a symbol no longer deletes comps you made inside its folder.
 - New imports no longer get filed inside another symbol's folder.
 - Footage that's already in the library is no longer copied again when you
   publish.

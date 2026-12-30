@@ -120,6 +120,15 @@ export const collectFolder = (folder: FolderItem): Item[] => {
   return ordered;
 };
 
+/** Just the folders of a collectFolder list, keeping its innermost-first order. */
+export const foldersOf = (items: Item[]): Item[] => {
+  var out: Item[] = [];
+  for (var i = 0; i < items.length; i++) {
+    if (items[i] instanceof FolderItem) out.push(items[i]);
+  }
+  return out;
+};
+
 /** Is anything outside the retiring set still using this item? */
 const usedOutside = (item: Item, retiring: { [id: number]: boolean }): boolean => {
   var users = (item as AVItem).usedIn; // folders have no usedIn

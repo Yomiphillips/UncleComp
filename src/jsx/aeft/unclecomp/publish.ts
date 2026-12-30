@@ -20,6 +20,22 @@ const samePath = (a: string, b: string): boolean =>
   a.replace(/\\/g, "/").toLowerCase() === b.replace(/\\/g, "/").toLowerCase();
 
 /**
+ * Same last `count` path segments. A library master always ends in
+ * `symbols/<uuid>/master.aep`, and the uuid makes that tail unique — so this
+ * still recognises the master when the panel and After Effects spell the rest
+ * of its path differently (symlinked or mounted volumes on macOS).
+ */
+const sameTail = (a: string, b: string, count: number): boolean => {
+  var pa = a.replace(/\\/g, "/").toLowerCase().split("/");
+  var pb = b.replace(/\\/g, "/").toLowerCase().split("/");
+  if (pa.length < count || pb.length < count) return false;
+  for (var i = 1; i <= count; i++) {
+    if (pa[pa.length - i] !== pb[pb.length - i]) return false;
+  }
+  return true;
+};
+
+/**
  * Every comp the user has selected (else the active comp), as stable item ids.
  *
  * Multi-publish must capture its targets *before* the first publish: each one
@@ -116,6 +132,11 @@ export const adoptComp = (
     app.project.save(new File(masterPath)); // the session is now the master copy
 
     app.project.reduceProject([comp]);
+    // The symbol's comp goes to the top of its master. In the working project
+    // it may have been made inside an imported symbol's folder (AE files new
+    // comps in the selected folder); left there, updating that symbol in the
+    // master would treat the folder — and this comp — as its to retire.
+    comp.parentFolder = app.project.rootFolder;
     var collected = collectInto(footageDirPath, libraryRoot);
     writeSymbolTag(comp, symbolId, version);
     app.project.save();
@@ -232,7 +253,8 @@ export const reopenProject = (projectPath: string, scratchPath: string): EngineR
     var file = new File(projectPath);
     if (!file.exists) return { ok: false, error: "Couldn't find " + projectPath + " to reopen it." };
 
-    var discard = current !== "" && samePath(current, scratchPath);
+    var discard =
+      current !== "" && (samePath(current, scratchPath) || sameTail(current, scratchPath, 3));
     var closed = app.project.close(
       discard ? CloseOptions.DO_NOT_SAVE_CHANGES : CloseOptions.PROMPT_TO_SAVE_CHANGES
     );

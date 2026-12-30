@@ -267,7 +267,10 @@ by side so AE's relative-path fallback finds the footage when the share is mount
    is marked `UNCLECOMP-IN:{ownerId}` on import: it is part of its owner's read-only internals, so it
    is never an instance of its own symbol — no duplicate conflict with a standalone import of that
    symbol, no update badge, never a sync target. It changes when the owner is republished. Copies
-   from imports that predate the mark are recognised by sitting inside another symbol's tagged folder.
+   from imports that predate the mark are recognised by their folders: a copy sits in its *own* tagged
+   folder inside the owner's. A comp lying directly in another symbol's folder is not a copy — AE files
+   new comps in the selected folder — and an update retires only what the old version brought in,
+   never other items left in its folder.
 
 ### 6.4 Update / Sync (the payoff)
 

@@ -6,7 +6,7 @@
  * the UI holds no protocol knowledge and the engine holds no state.
  */
 
-import { fs, os } from "../cep/node";
+import { fs, os, path } from "../cep/node";
 import { evalTS } from "../utils/bolt";
 import {
   CollectReport,
@@ -61,11 +61,54 @@ export const loadLibrary = (root: string): SymbolMeta[] => {
   return listSymbols(root).sort((a, b) => a.name.localeCompare(b.name));
 };
 
-/** Compare project paths tolerantly of slash direction and case (Windows shares). */
-const normPath = (p: string): string => p.replace(/\\/g, "/").toLowerCase();
+/**
+ * Spelling-insensitive form of a path: slash direction, case, a trailing slash,
+ * and Unicode form — macOS can hand back accented names decomposed (NFD) where
+ * Node has them composed (NFC), and the two never compare equal as strings.
+ */
+const normPath = (p: string): string =>
+  p.normalize("NFC").replace(/\\/g, "/").replace(/\/+$/, "").toLowerCase();
 
-export const samePath = (a: string, b: string): boolean =>
-  !!a && !!b && normPath(a) === normPath(b);
+const expandHome = (p: string): string =>
+  p === "~" || p.indexOf("~/") === 0 ? path.join(os.homedir(), p.slice(1)) : p;
+
+/** The file's on-disk identity, or "" when it can't be read (or the volume has no inode numbers). */
+const fileId = (p: string): string => {
+  try {
+    const s: any = (fs as any).statSync(expandHome(p), { bigint: true });
+    return s.ino ? `${s.dev}:${s.ino}` : "";
+  } catch {
+    return "";
+  }
+};
+
+const realPath = (p: string): string => {
+  try {
+    const real = (fs as any).realpathSync.native || fs.realpathSync;
+    return normPath(real(expandHome(p)));
+  } catch {
+    return "";
+  }
+};
+
+/**
+ * Do two paths name the same file?
+ *
+ * Paths reach us two ways — built by Node from the library root, and reported by
+ * After Effects for the open project — and on macOS the two can spell one file
+ * differently: through a symlink (cloud drives, mounted shares), with "~", in a
+ * different Unicode form. Comparing strings alone made a library master fail to
+ * recognise itself there: no Publish button, and "+" calling it a linked copy.
+ * So when the spelling differs, ask the filesystem.
+ */
+export const samePath = (a: string, b: string): boolean => {
+  if (!a || !b) return false;
+  if (normPath(a) === normPath(b)) return true;
+  const ra = realPath(a);
+  if (ra && ra === realPath(b)) return true;
+  const ia = fileId(a);
+  return !!ia && ia === fileId(b);
+};
 
 /**
  * Where a symbol is authored. A symbol added since masters moved into the
@@ -209,7 +252,10 @@ const addToLibrary = async (
   } catch (e: any) {
     failure = e && e.message ? e.message : String(e);
   } finally {
-    const back = await evalTS("reopenProject", working, master);
+    // The master as After Effects spells it, once it exists — that is what the
+    // open session reports, so it is what reopenProject compares against.
+    const scratch = adopted && adopted.sourceProject ? adopted.sourceProject : master;
+    const back = await evalTS("reopenProject", working, scratch);
     if (!back.ok) failure = failure || `Added, but couldn't reopen your project: ${back.error}`;
   }
 

@@ -75,8 +75,11 @@ export const symbolIdsPresent = (): { [symbolId: string]: boolean } => {
  * - the `UNCLECOMP-IN:<owner>` mark written at import (survives the user
  *   reorganising the Project panel) — honoured only while the owner is still in
  *   the project, so a copy pulled out and kept on its own isn't hidden forever;
- * - an enclosing folder tagged with a different symbol, i.e. it still sits
- *   inside another symbol's import folder.
+ * - its folders: a nested copy sits in its *own* tagged folder (from the
+ *   owner's master), which sits inside the owner's import folder. A comp lying
+ *   directly in another symbol's folder is not a copy — AE files new comps in
+ *   whichever folder is selected, so that is just where the user made it, and
+ *   reading it as nested hid freshly added symbols from their own master.
  *
  * In a symbol's *master*, the symbols it uses were imported on their own, so
  * they are not nested there and stay updatable — which is how an author pulls a
@@ -90,11 +93,20 @@ export const enclosingSymbol = (
   var owner = parseNestedMark(item.comment);
   if (owner && owner !== ownId && present[owner]) return owner;
 
+  // A tagged folder is its own symbol's folder; a comp still has to be found
+  // inside one before a differently tagged ancestor means anything.
+  var inOwnFolder = item instanceof FolderItem;
   var rootId = app.project.rootFolder.id;
   var folder = item.parentFolder;
   while (folder && folder.id !== rootId) {
     var tag = parseTag(folder.comment);
-    if (tag && tag.symbolId !== ownId) return tag.symbolId;
+    if (tag) {
+      if (tag.symbolId === ownId) {
+        inOwnFolder = true;
+      } else {
+        return inOwnFolder ? tag.symbolId : "";
+      }
+    }
     folder = folder.parentFolder;
   }
   return "";

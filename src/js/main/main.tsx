@@ -285,6 +285,14 @@ export const App = () => {
     return map;
   }, [symbols, settings.libraryRoot]);
 
+  // Which symbols the open project is the master of. Settled once per project
+  // change: when the spellings differ, samePath asks the filesystem.
+  const masterOpen = useMemo(() => {
+    const map: { [id: string]: boolean } = {};
+    Object.keys(masters).forEach((id) => (map[id] = samePath(masters[id].path, projectPath)));
+    return map;
+  }, [masters, projectPath]);
+
   const pendingById = useMemo(() => {
     const map: { [id: string]: PendingUpdate } = {};
     pending.forEach((p) => (map[p.symbolId] = p));
@@ -478,10 +486,7 @@ export const App = () => {
             symbol={symbol}
             pending={pendingById[symbol.symbolId]}
             inProject={!!inProject[symbol.symbolId]}
-            canPublish={
-              !!inProject[symbol.symbolId] &&
-              samePath(masters[symbol.symbolId].path, projectPath)
-            }
+            canPublish={!!inProject[symbol.symbolId] && !!masterOpen[symbol.symbolId]}
             masterInLibrary={masters[symbol.symbolId].inLibrary}
             canEdit={!!masters[symbol.symbolId].path}
             conflicted={!!conflictedIds[symbol.symbolId]}
