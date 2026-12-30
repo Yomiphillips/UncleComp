@@ -360,6 +360,7 @@ walking layer sources instead.
 | Missing fonts / third-party effects on consumer machine | Detect + warn on import; list unmet dependencies |
 | Comp name collisions on import | Namespace imports under a `UncleComp/` bin; disambiguate by `symbolId` |
 | Two people publish the same symbol at once | Version integers + `contentHash`; last-write detection, later a lock (v2) |
+| Master saved by an older AE opens "(converted)" with no file, so its path can't identify it | Edit leaves a random token in the session's XMP (memory only) and the panel keeps it; while the session carries it, it is that master. Publishing saves it back over `master.aep` in the current version first, then publishes as normal — same symbol, next version. Teammates on older AE can't import the result |
 | Master project moved/renamed | Masters live in the library at a path derived from the library root; only pre-library symbols rely on the stored hint, with a relocate prompt when it is stale |
 | Large master → slow packaging | `reduceProject` to just the symbol + deps keeps packages small |
 | H.264 output module missing/renamed across AE versions or locales | Discover templates at runtime and pick the lowest bitrate; report clearly if none exists |

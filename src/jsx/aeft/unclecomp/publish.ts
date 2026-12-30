@@ -224,6 +224,20 @@ export const packageSymbol = (symbolId: string, destPath: string): EngineResult 
   }
 };
 
+/**
+ * Save the open session to `destPath`. How a master that After Effects opened
+ * by converting it from an older version — a session with no file — is written
+ * back over itself, in this version's format, before it is published.
+ */
+export const saveProjectAs = (destPath: string): EngineResult => {
+  try {
+    app.project.save(new File(destPath));
+    return { ok: true, data: { path: getProjectPath() } };
+  } catch (e) {
+    return { ok: false, error: (e as any).toString() };
+  }
+};
+
 /** Save the open project in place. */
 export const saveProject = (): EngineResult => {
   try {

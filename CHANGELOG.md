@@ -17,6 +17,9 @@ All notable changes to UncleComp are listed here.
 - Shorter tooltips.
 
 ### Added
+- **Publish from a newer After Effects.** Open a symbol's master with Edit, even
+  one made in an older AE version, and publish as usual. It's still the next
+  version of the same symbol, now saved in your current AE.
 - Footage that's missing, and so can't be collected, is listed after adding or
   publishing.
 - UncleComp now stops you adding the same comp twice, or adding a linked copy of
@@ -45,6 +48,8 @@ All notable changes to UncleComp are listed here.
   behind.
 
 ### Known limitations
+- A symbol published from a newer After Effects can't be opened or imported in
+  older versions.
 - If your project has unsaved changes, it's saved before the copy is made.
 - Proxies and fonts aren't collected.
 - A symbol used inside another one doesn't update by itself. Open the outer

@@ -4,6 +4,7 @@ import {
   applyUpdate,
   assetUrl,
   checkForUpdates,
+  convertedMasterId,
   currentProjectPath,
   deleteSymbol,
   editSymbol,
@@ -67,6 +68,7 @@ const SymbolCard = ({
   inProject,
   canPublish,
   masterInLibrary,
+  converted,
   canEdit,
   conflicted,
   busy,
@@ -84,6 +86,8 @@ const SymbolCard = ({
   canPublish: boolean;
   /** The master lives in the library; false for a pre-library master in a working project. */
   masterInLibrary: boolean;
+  /** The open master came from an older After Effects — publishing saves it in this one. */
+  converted: boolean;
   /** A master project is recorded, so "Edit" has somewhere to open (§6.6). */
   canEdit: boolean;
   /** Two comps claim this symbol — the engine refuses to publish or sync it. */
@@ -227,6 +231,8 @@ const SymbolCard = ({
                   title={
                     conflicted
                       ? DUPLICATE_HINT
+                      : converted
+                      ? `Publish v${symbol.currentVersion + 1} (upgrades to this AE)`
                       : masterInLibrary
                       ? `Publish v${symbol.currentVersion + 1}`
                       : `Move to library as v${symbol.currentVersion + 1}`
@@ -261,6 +267,8 @@ export const App = () => {
   const [inProject, setInProject] = useState<{ [id: string]: boolean }>({});
   const [duplicates, setDuplicates] = useState<DuplicateClaim[]>([]);
   const [projectPath, setProjectPath] = useState("");
+  // Symbol whose master is open but has no file — converted from an older AE.
+  const [convertedId, setConvertedId] = useState("");
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState("");
   const [busy, setBusy] = useState(false);
@@ -289,9 +297,11 @@ export const App = () => {
   // change: when the spellings differ, samePath asks the filesystem.
   const masterOpen = useMemo(() => {
     const map: { [id: string]: boolean } = {};
-    Object.keys(masters).forEach((id) => (map[id] = samePath(masters[id].path, projectPath)));
+    Object.keys(masters).forEach(
+      (id) => (map[id] = id === convertedId || samePath(masters[id].path, projectPath))
+    );
     return map;
-  }, [masters, projectPath]);
+  }, [masters, projectPath, convertedId]);
 
   const pendingById = useMemo(() => {
     const map: { [id: string]: PendingUpdate } = {};
@@ -312,6 +322,7 @@ export const App = () => {
       const instances = await listProjectSymbols();
       const open = await currentProjectPath();
       setProjectPath(open);
+      setConvertedId(open ? "" : await convertedMasterId());
 
       // A duplicated comp arrives already claiming the original's identity,
       // because AE copies the comment too. Rather than guess which comp is the
@@ -488,6 +499,7 @@ export const App = () => {
             inProject={!!inProject[symbol.symbolId]}
             canPublish={!!inProject[symbol.symbolId] && !!masterOpen[symbol.symbolId]}
             masterInLibrary={masters[symbol.symbolId].inLibrary}
+            converted={symbol.symbolId === convertedId}
             canEdit={!!masters[symbol.symbolId].path}
             conflicted={!!conflictedIds[symbol.symbolId]}
             busy={busy}

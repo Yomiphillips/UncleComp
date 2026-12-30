@@ -134,3 +134,49 @@ export const writeRegistryXmp = (json: string): EngineResult => {
     return { ok: false, error: (e as any).toString() };
   }
 };
+
+/**
+ * A mark on the open *session*, so the panel can recognise a project that has
+ * no file. After Effects opens a project saved by an older version as
+ * "(converted)" with `app.project.file` null until it is saved — so a master
+ * made in an earlier After Effects can't be told apart by its path. "Edit"
+ * opens the master and leaves a random token here; the panel keeps the token,
+ * and as long as this session still carries it, it is that master.
+ * Only in memory: it would persist only if the session were saved, and the
+ * panel clears it before it saves the session over the master.
+ */
+var SESSION_PROP = "UncleCompSession";
+
+/** Leave `token` on the open session; "" removes it. */
+export const markSession = (token: string): EngineResult => {
+  if (!xmpReady() || !XMPMeta) {
+    return { ok: false, error: "XMP scripting library unavailable." };
+  }
+  try {
+    var xmp = currentMeta();
+    if (token) {
+      xmp.setProperty(XMPDM_NS, SESSION_PROP, token);
+    } else if (xmp.doesPropertyExist(XMPDM_NS, SESSION_PROP)) {
+      xmp.deleteProperty(XMPDM_NS, SESSION_PROP);
+    } else {
+      return { ok: true };
+    }
+    app.project.xmpPacket = xmp.serialize();
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, error: (e as any).toString() };
+  }
+};
+
+/** The token on the open session, or "". */
+export const sessionMark = (): string => {
+  if (!xmpReady() || !XMPMeta) return "";
+  try {
+    var xmp = currentMeta();
+    return xmp.doesPropertyExist(XMPDM_NS, SESSION_PROP)
+      ? xmp.getProperty(XMPDM_NS, SESSION_PROP).value
+      : "";
+  } catch (e) {
+    return "";
+  }
+};

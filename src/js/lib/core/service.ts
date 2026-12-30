@@ -328,6 +328,49 @@ const republishInPlace = async (root: string, symbolId: string): Promise<FlowRes
 };
 
 /**
+ * A library master that After Effects opened by converting it from an older
+ * version. Such a session has no file ("(converted)" in the title) until it is
+ * saved, so it can't be recognised by its path; Edit leaves a token on it (see
+ * markSession) and keeps it here. Lives as long as the panel does — after a
+ * restart, pressing Edit again recognises it again.
+ */
+let converted: { symbolId: string; token: string } | null = null;
+
+const newToken = (): string =>
+  Math.random().toString(36).slice(2) + Date.now().toString(36);
+
+/**
+ * The symbol whose library master the open session is, when that session was
+ * converted from an older After Effects and has no file yet — else "".
+ */
+export const convertedMasterId = async (): Promise<string> => {
+  if (!converted) return "";
+  if (await evalTS("getProjectPath")) return ""; // saved since — its path says what it is
+  const mark = await evalTS("sessionMark");
+  return mark && mark === converted.token ? converted.symbolId : "";
+};
+
+/**
+ * Publish from a master opened in a newer After Effects. It is still just the
+ * next version of the same symbol: the session is first saved back over the
+ * library master — now in this version's format — and then published exactly
+ * as from any master, so the package is in this version too.
+ */
+const publishConverted = async (root: string, symbolId: string): Promise<FlowResult> => {
+  await evalTS("markSession", ""); // its job is done; don't save it into the master
+  const saved = await evalTS("saveProjectAs", masterPath(root, symbolId));
+  if (!saved.ok) return { ok: false, message: saved.error || "Could not save the master." };
+  converted = null;
+
+  const res = await republishInPlace(root, symbolId);
+  if (res.ok) {
+    const version = await evalTS("getAeVersion");
+    res.message += ` — now saved in AE ${version}; older versions can't open it`;
+  }
+  return res;
+};
+
+/**
  * Move a symbol whose master still lives in a working project (published by an
  * older build) into the library, as its next version. The working project is
  * left as it was — its comp keeps its old version tag, so it simply shows as a
@@ -378,10 +421,25 @@ const publishComp = async (
         itemId: comp.itemId,
       });
     }
+    if (!projectPath) {
+      if (master.inLibrary && (await convertedMasterId()) === meta.symbolId) {
+        return publishConverted(root, meta.symbolId);
+      }
+      return {
+        ok: false,
+        message: `Open "${meta.name}" with Edit to publish it from this After Effects.`,
+      };
+    }
     return {
       ok: false,
       message: `"${comp.name}" is a linked copy of "${meta.name}" — press Edit on it to change it in its master.`,
     };
+  }
+
+  // A new symbol is copied out of the working project and the user is put back
+  // in it afterwards — which needs it to be a file.
+  if (!projectPath) {
+    return { ok: false, message: "Save your project before adding it to the library." };
   }
 
   // The working project isn't tagged, so a second "+" on the same comp would
@@ -418,10 +476,9 @@ export const publishSelectedComps = async (root: string): Promise<FlowResult> =>
 
   const comps = await evalTS("listSelectedComps");
   if (!comps.length) return { ok: false, message: "Select a composition first." };
+  // "" for a session with no file: publishComp still lets a converted master
+  // publish, and refuses everything else.
   const projectPath = await evalTS("getProjectPath");
-  if (!projectPath) {
-    return { ok: false, message: "Save your project before adding it to the library." };
-  }
   if (comps.length === 1) return publishComp(root, comps[0], projectPath);
 
   const published: string[] = [];
@@ -464,10 +521,16 @@ export const publishSymbolUpdate = async (
   // Only the master may publish: anywhere else the comp is a linked copy, and
   // publishing it would ship that copy to the whole team.
   const master = locateMaster(root, meta);
-  if (!samePath(master.path, await evalTS("getProjectPath"))) {
+  const projectPath = await evalTS("getProjectPath");
+  if (!projectPath && master.inLibrary && (await convertedMasterId()) === symbolId) {
+    return publishConverted(root, symbolId);
+  }
+  if (!samePath(master.path, projectPath)) {
     return {
       ok: false,
-      message: `Open the master of "${meta.name}" (Edit) to publish an update.`,
+      message: projectPath
+        ? `Open the master of "${meta.name}" (Edit) to publish an update.`
+        : `Open "${meta.name}" with Edit to publish it from this After Effects.`,
     };
   }
   if (master.inLibrary) return republishInPlace(root, symbolId);
@@ -599,7 +662,8 @@ export const keepSymbolCopy = async (
 export const editSymbol = async (root: string, symbolId: string): Promise<FlowResult> => {
   const meta = getSymbol(root, symbolId);
   if (!meta) return { ok: false, message: "Symbol not in library." };
-  const master = locateMaster(root, meta).path;
+  const located = locateMaster(root, meta);
+  const master = located.path;
   if (!master) {
     return {
       ok: false,
@@ -608,7 +672,9 @@ export const editSymbol = async (root: string, symbolId: string): Promise<FlowRe
   }
 
   const openPath = await evalTS("getProjectPath");
-  if (!samePath(openPath, master)) {
+  const alreadyOpen =
+    samePath(openPath, master) || (!openPath && (await convertedMasterId()) === symbolId);
+  if (!alreadyOpen) {
     const opened = await evalTS("openMasterProject", master);
     if (!opened.ok) {
       if (opened.error === "MASTER_NOT_FOUND") {
@@ -622,16 +688,30 @@ export const editSymbol = async (root: string, symbolId: string): Promise<FlowRe
     }
   }
 
+  // A master saved by an older After Effects opens converted, with no file.
+  // Mark the session so Publish still knows it is this symbol's master.
+  let note = "";
+  if (!alreadyOpen && !(await evalTS("getProjectPath"))) {
+    if (located.inLibrary) {
+      const token = newToken();
+      const marked = await evalTS("markSession", token);
+      if (marked.ok) converted = { symbolId, token };
+      note = " (from an older AE — publishing saves it in this one)";
+    } else {
+      note = " (from an older AE — save it over its original file before publishing)";
+    }
+  }
+
   const revealed = await evalTS("revealSymbol", symbolId);
   if (!revealed.ok) {
     // The master opened but its comp wasn't found to focus — still a success for
     // the user (they're in the right project), just note we couldn't jump to it.
     return {
       ok: true,
-      message: `Opened the master for "${meta.name}" — couldn't focus its comp (${revealed.error}).`,
+      message: `Opened the master for "${meta.name}"${note} — couldn't focus its comp (${revealed.error}).`,
     };
   }
-  return { ok: true, message: `Editing "${meta.name}" in its master project.` };
+  return { ok: true, message: `Editing "${meta.name}" in its master project${note}.` };
 };
 
 /**

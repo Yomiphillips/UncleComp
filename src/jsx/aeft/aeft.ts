@@ -16,7 +16,12 @@ export {
   getProjectPath,
 } from "./unclecomp/identity";
 
-export { readRegistryXmp, writeRegistryXmp } from "./unclecomp/registry";
+export {
+  readRegistryXmp,
+  writeRegistryXmp,
+  markSession,
+  sessionMark,
+} from "./unclecomp/registry";
 
 export {
   adoptComp,
@@ -24,6 +29,7 @@ export {
   packageSymbol,
   listSelectedComps,
   saveProject,
+  saveProjectAs,
   reopenProject,
 } from "./unclecomp/publish";
 
@@ -36,6 +42,11 @@ export { syncSymbol, previewSymbolUpdate, findLayersUsingItem } from "./unclecom
 export { renderPoster, renderPreview } from "./unclecomp/preview";
 
 export { openMasterProject, revealSymbol } from "./unclecomp/edit";
+
+/** This After Effects' version, e.g. "27.0" — for telling the user what a publish saved in. */
+export const getAeVersion = (): string => {
+  return app.version.split("x")[0];
+};
 
 /** Cheap handshake so the panel can confirm the engine loaded. */
 export const UncleCompPing = (): string => {
